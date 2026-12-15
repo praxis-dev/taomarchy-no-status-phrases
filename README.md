@@ -26,8 +26,8 @@ matching edit in `strip-phrases.py` and run `./rebuild`.
 ## Install
 
 ```
-git clone https://github.com/praxis-dev/omarchy-no-status-phrases ~/.local/share/omarchy-no-status-phrases
-cd ~/.local/share/omarchy-no-status-phrases
+git clone https://github.com/praxis-dev/taomarchy-no-status-phrases ~/.local/share/taomarchy-no-status-phrases
+cd ~/.local/share/taomarchy-no-status-phrases
 ./install.sh
 ```
 

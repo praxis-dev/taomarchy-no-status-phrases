@@ -1,0 +1,45 @@
+#!/bin/bash
+# Rebuilds the phrase-free copies of Omarchy's power, network and Bluetooth
+# panels from the packaged ones, so the copies follow every Omarchy update.
+# Run by the post-update hook; safe to run by hand at any time.
+set -euo pipefail
+
+SRC="${OMARCHY_PATH:-/usr/share/omarchy}/shell/plugins/panels"
+DEST="$HOME/.config/omarchy/plugins"
+PREFIX="${USER:-$(id -un)}"
+HERE="$(dirname "$(readlink -f "$0")")"
+
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+
+failed=()
+changed=0
+for panel in power network bluetooth; do
+  id="$PREFIX.$panel"
+  cp -aL "$SRC/$panel" "$stage/$panel"
+  if ! python3 "$HERE/strip-phrases.py" "$panel" "$stage/$panel/Panel.qml"; then
+    failed+=("$panel")
+    continue
+  fi
+  name=$(jq -r .name "$stage/$panel/manifest.json")
+  jq --arg id "$id" --arg name "My $name" --arg src "omarchy.$panel" '
+    .id = $id | .name = $name | .barWidget.displayName = $name |
+    .omarchy = ((.omarchy // {}) + {clonedFrom: $src}) | del(.omarchy.clonePaths)
+  ' "$SRC/$panel/manifest.json" >"$stage/$panel/manifest.json"
+
+  [[ -L $DEST/$id ]] && rm "$DEST/$id"
+  mkdir -p "$DEST/$id"
+  if [[ -n $(rsync -rc --delete --itemize-changes "$stage/$panel/" "$DEST/$id/") ]]; then
+    changed=1
+    echo "rebuilt $id"
+  fi
+done
+
+(( changed )) && omarchy-shell -q shell rescanPlugins || true
+
+if (( ${#failed[@]} )); then
+  msg="Omarchy changed these panels: ${failed[*]}. Their old copies are still in use; the removal script needs an update."
+  echo "no-status-phrases: $msg" >&2
+  omarchy-notification-send "Status phrases: rebuild failed" "$msg" 2>/dev/null || notify-send "Status phrases: rebuild failed" "$msg" || true
+  exit 1
+fi
